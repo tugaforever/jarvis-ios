@@ -29,6 +29,6 @@ struct Falar: AppIntent {
 }
 struct Atalhos: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
-        AppShortcut(intent: Falar(), phrases: ["Falar com o \(.applicationName)", "Chama o \(.applicationName)"], shortTitle: "Falar", systemImageName: "waveform")
+        AppShortcut(intent: Falar(), phrases: ["Falar com o \(.applicationName)", "Chama o \(.applicationName)", "Talk to \(.applicationName)", "Ask \(.applicationName)", "Hey \(.applicationName)"], shortTitle: "Falar", systemImageName: "waveform")
     }
 }
