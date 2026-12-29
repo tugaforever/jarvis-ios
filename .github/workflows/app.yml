@@ -35,6 +35,22 @@ jobs:
         with:
           name: Jarvis
           path: Jarvis.ipa
+      - name: Abrir num simulador
+        if: contains(github.event.head_commit.message, '[ver]')
+        timeout-minutes: 15
+        continue-on-error: true
+        run: |
+          mkdir -p ver
+          xcodebuild -project Jarvis.xcodeproj -scheme Jarvis -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath s CODE_SIGNING_ALLOWED=NO build 2>&1 | grep -E 'error:|BUILD'
+          ID=$(xcrun simctl list devices available -j | python3 -c "import json,sys;d=json.load(sys.stdin)['devices'];print([x['udid'] for k in sorted(d) if 'iOS' in k for x in d[k] if x['name'].startswith('iPhone')][-1])")
+          xcrun simctl boot $ID; xcrun simctl bootstatus $ID -b
+          xcrun simctl install $ID s/Build/Products/Debug-iphonesimulator/Jarvis.app
+          A=pt.tuga.jarvis
+          xcrun simctl launch $ID $A; sleep 6; xcrun simctl io $ID screenshot ver/0-inicio.png
+          xcrun simctl launch --terminate-running-process $ID $A -frases "tenho de acabar a miniatura|gastei 12 euros no almoço|gastei 3,40 euros no café|toma nota: ideia para um vídeo sobre faróis|quanto gastei este mês?|o que tenho hoje?|qual é a capital de França?"; sleep 20; xcrun simctl io $ID screenshot ver/1-conversa.png
+          for i in 1 2 3; do xcrun simctl launch --terminate-running-process $ID $A -aba $i; sleep 4; xcrun simctl io $ID screenshot ver/$((i+1))-aba$i.png; done
+          xcrun simctl spawn $ID launchctl list | grep -c $A > ver/vivo.txt || true
+          cp ~/Library/Logs/DiagnosticReports/Jarvis* ver/ 2>/dev/null || true
       - name: Deixar o resultado no ramo "pronto"
         if: always()
         run: |
@@ -42,6 +58,7 @@ jobs:
           for f in Jarvis.ipa frases.log; do [ -f "$f" ] && cp "$f" entrega/; done
           [ -f compilar.log ] && grep -E 'error:|warning: |BUILD|note: ' compilar.log | sort -u | tail -150 > entrega/compilar.txt
           echo "$GITHUB_SHA ${{ job.status }}" > entrega/estado.txt
+          [ -d ver ] && cp -R ver entrega/ver
           cd entrega && git init -q -b pronto && git add -A
           git -c user.name=jarvis -c user.email=jarvis@users.noreply.github.com commit -qm "Compilado de $GITHUB_SHA"
           git -c "http.extraheader=AUTHORIZATION: basic $(printf 'x-access-token:%s' "$CHAVE" | base64)" push -qf "https://github.com/$GITHUB_REPOSITORY" pronto

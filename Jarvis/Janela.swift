@@ -18,6 +18,13 @@ struct Janela: View {
         .tint(Cor.brasa)
         .preferredColorScheme(.dark)
         .onChange(of: Chamada.unica.ouvir) { _, v in if v { aba = 0 } }
+        #if DEBUG
+        .task {   // só no simulador: abre um separador e faz pedidos escritos no arranque
+            let u = UserDefaults.standard
+            aba = u.integer(forKey: "aba")
+            for f in (u.string(forKey: "frases") ?? "").split(separator: "|") { _ = await Cerebro.unico.responder(String(f)) }
+        }
+        #endif
     }
 }
 
