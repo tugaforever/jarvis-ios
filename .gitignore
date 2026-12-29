@@ -1,0 +1,6 @@
+*.xcodeproj
+Jarvis/Info.plist
+d/
+*.ipa
+Payload/
+.DS_Store

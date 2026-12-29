@@ -1,0 +1,247 @@
+import AVFoundation
+import SwiftUI
+
+enum Cor {
+    static let fundo = Color(red: 0.043, green: 0.063, blue: 0.125), cartao = Color(red: 0.09, green: 0.12, blue: 0.21)
+    static let brasa = Color(red: 1, green: 0.54, blue: 0.24), luz = Color(red: 1, green: 0.85, blue: 0.66)
+}
+
+struct Janela: View {
+    @State private var aba = 0
+    var body: some View {
+        TabView(selection: $aba) {
+            Tab("Falar", systemImage: "waveform", value: 0) { Conversa() }
+            Tab("Dia", systemImage: "checklist", value: 1) { Dia() }
+            Tab("Gastos", systemImage: "eurosign.circle", value: 2) { Gastos() }
+            Tab("Notas", systemImage: "note.text", value: 3) { Notas() }
+        }
+        .tint(Cor.brasa)
+        .preferredColorScheme(.dark)
+        .onChange(of: Chamada.unica.ouvir) { _, v in if v { aba = 0 } }
+    }
+}
+
+// MARK: falar
+
+struct Conversa: View {
+    @State private var texto = ""
+    @State private var definicoes = false
+    @FocusState private var aEscrever: Bool
+    private let voz = Voz.unica, cerebro = Cerebro.unico, memoria = Memoria.unica
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 0) {
+                Button(action: tocar) { Esfera(estado: voz.estado, aPensar: cerebro.aPensar, nivel: voz.nivel) }
+                    .buttonStyle(.plain)
+                    .frame(maxWidth: .infinity).frame(height: aEscrever ? 110 : 270)
+                    .accessibilityLabel(voz.estado == .aOuvir ? "Parar de ouvir" : "Falar com o Jarvis")
+                Text(legenda).font(.headline).foregroundStyle(voz.erro == nil ? Cor.luz : .red)
+                    .multilineTextAlignment(.center).padding(.horizontal, 24).frame(minHeight: 48)
+                ScrollView {
+                    LazyVStack(spacing: 10) {
+                        ForEach(memoria.dados.falas.suffix(60)) { Balao(fala: $0) }
+                    }.padding(16)
+                }
+                .defaultScrollAnchor(.bottom)
+                .scrollDismissesKeyboard(.interactively)
+                HStack(spacing: 10) {
+                    TextField("Escreve ao Jarvis", text: $texto, axis: .vertical).lineLimit(1...4).focused($aEscrever)
+                        .submitLabel(.send).padding(.horizontal, 16).padding(.vertical, 11)
+                        .background(Cor.cartao, in: .rect(cornerRadius: 22))
+                        .onChange(of: texto) { _, v in if v.hasSuffix("\n") { enviar() } }
+                    Button("Enviar", systemImage: "arrow.up.circle.fill", action: enviar).labelStyle(.iconOnly).font(.system(size: 34))
+                        .disabled(texto.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || cerebro.aPensar)
+                }.padding(.horizontal, 16).padding(.bottom, 10)
+            }
+            .background(Cor.fundo.ignoresSafeArea())
+            .animation(.snappy, value: aEscrever)
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button(voz.calado ? "Ligar a voz" : "Desligar a voz", systemImage: voz.calado ? "speaker.slash" : "speaker.wave.2") { voz.calado.toggle() }
+                }
+                ToolbarItem(placement: .topBarTrailing) { Button("Definições", systemImage: "gearshape") { definicoes = true } }
+            }
+            .sheet(isPresented: $definicoes) { Definicoes() }
+            .onAppear(perform: chamado)
+            .onChange(of: Chamada.unica.ouvir) { _, _ in chamado() }
+        }
+    }
+
+    private var legenda: String {
+        if let e = voz.erro { return e }
+        if voz.estado == .aOuvir { return voz.ouvido.isEmpty ? "Diz." : voz.ouvido }
+        if cerebro.aPensar { return "A pensar" }
+        if memoria.dados.falas.isEmpty { return "Toca e diz: \"lembra-me às seis de ligar à Ana\"" }
+        return voz.estado == .aFalar ? "Toca para me calar" : "Toca para falar"
+    }
+    private func chamado() { if Chamada.unica.ouvir { Chamada.unica.ouvir = false; if voz.estado != .aOuvir { Task { await voz.ouvir(perguntar) } } } }
+    private func tocar() {
+        aEscrever = false
+        switch voz.estado {
+        case .aOuvir: voz.parar()
+        case .aFalar: voz.calar()
+        case .parado: if !cerebro.aPensar { Task { await voz.ouvir(perguntar) } }
+        }
+    }
+    private func enviar() {
+        let t = texto.trimmingCharacters(in: .whitespacesAndNewlines)
+        texto = ""
+        guard !t.isEmpty, !cerebro.aPensar else { return }
+        voz.calar()
+        Task { _ = await cerebro.responder(t) }   // quem escreve não quer ouvir a resposta em voz alta
+    }
+    private func perguntar(_ t: String) { Task { voz.dizer(await cerebro.responder(t)) } }
+}
+
+struct Balao: View {
+    let fala: Fala
+    var body: some View {
+        Text(fala.texto).textSelection(.enabled).padding(.horizontal, 15).padding(.vertical, 10)
+            .foregroundStyle(fala.minha ? Color.black : .white)
+            .background(fala.minha ? Cor.luz : Cor.cartao, in: .rect(cornerRadius: 19))
+            .frame(maxWidth: .infinity, alignment: fala.minha ? .trailing : .leading)
+            .padding(fala.minha ? .leading : .trailing, 44)
+    }
+}
+
+/// Três anéis de brasa que respiram, ouvem e falam.
+struct Esfera: View {
+    let estado: Voz.Estado, aPensar: Bool, nivel: Float
+    @Environment(\.accessibilityReduceMotion) private var quieto
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1 / 60, paused: quieto)) { t in
+            Canvas { c, tam in
+                let s = t.date.timeIntervalSinceReferenceDate, r = min(tam.width, tam.height) * 0.36
+                let meio = CGPoint(x: tam.width / 2, y: tam.height / 2)
+                let forca: Double = estado == .aOuvir ? 0.06 + Double(nivel) * 0.3 : estado == .aFalar ? 0.12 + 0.09 * abs(sin(s * 5.3) * sin(s * 3.1)) : aPensar ? 0.09 : 0.035
+                let passo = aPensar ? 3.2 : estado == .parado ? 0.5 : 1.5
+                let halo = r * (1.3 + forca)
+                c.fill(Path(ellipseIn: CGRect(x: meio.x - halo, y: meio.y - halo, width: halo * 2, height: halo * 2)),
+                       with: .radialGradient(Gradient(colors: [Cor.brasa.opacity(estado == .parado && !aPensar ? 0.38 : 0.62), .clear]), center: meio, startRadius: 0, endRadius: halo))
+                for (i, (escala, cor, linha)) in [(1.0, Cor.brasa, 2.5), (0.8, Cor.luz, 4), (0.56, Color.white, 6)].enumerated() {
+                    var p = Path()
+                    for a in 0...180 {
+                        let g = Double(a) / 180 * 2 * .pi, k = Double(i)
+                        let q = r * escala * (1 + forca * sin(g * (3 + k) + s * passo * (i == 1 ? -1 : 1) + k) + forca * 0.5 * sin(g * 5 - s * passo * 1.4))
+                        let ponto = CGPoint(x: meio.x + q * cos(g), y: meio.y + q * sin(g))
+                        a == 0 ? p.move(to: ponto) : p.addLine(to: ponto)
+                    }
+                    p.closeSubpath()
+                    c.stroke(p, with: .color(cor), style: StrokeStyle(lineWidth: linha, lineJoin: .round))
+                }
+            }
+        }.contentShape(.circle)
+    }
+}
+
+// MARK: dia, gastos e notas
+
+struct Dia: View {
+    private let m = Memoria.unica
+    @State private var nova = ""
+    var body: some View {
+        NavigationStack {
+            List {
+                Section { TextField("Nova tarefa, ou \"ligar à Ana amanhã às 10\"", text: $nova).submitLabel(.done).onSubmit(juntar) }
+                let a = m.porFazer
+                if a.isEmpty { Text("Nada por fazer.").foregroundStyle(.secondary) }
+                Section("Por fazer") { ForEach(a) { Linha(t: $0) }.onDelete { i in i.map { a[$0] }.forEach(m.apagar) } }
+                let f = Array(m.feitas.suffix(20).reversed())
+                if !f.isEmpty { Section("Feitas") { ForEach(f) { Linha(t: $0) }.onDelete { i in i.map { f[$0] }.forEach(m.apagar) } } }
+            }.scrollContentBackground(.hidden).background(Cor.fundo).navigationTitle("Dia")
+        }
+    }
+    private func juntar() {
+        let t = nova.trimmingCharacters(in: .whitespaces); nova = ""
+        guard !t.isEmpty else { return }
+        Task { if let q = Quando.ler(t), !q.resto.isEmpty { await m.juntar(Pedido.maiuscula(q.resto), quando: q.data) } else { await m.juntar(Pedido.maiuscula(t)) } }
+    }
+    struct Linha: View {
+        let t: Tarefa
+        var body: some View {
+            Button { Memoria.unica.marcar(t, feita: !t.feita) } label: {
+                HStack(spacing: 12) {
+                    Image(systemName: t.feita ? "checkmark.circle.fill" : "circle").font(.title2).foregroundStyle(Cor.brasa)
+                    VStack(alignment: .leading) {
+                        Text(t.texto).strikethrough(t.feita).foregroundStyle(t.feita ? .secondary : .primary)
+                        if let q = t.quando { Text(q.dito).font(.subheadline).foregroundStyle(!t.feita && q < Date() ? Color.red : .secondary) }
+                    }
+                }
+            }.buttonStyle(.plain)
+        }
+    }
+}
+
+struct Gastos: View {
+    private let m = Memoria.unica
+    @State private var frase = ""
+    var body: some View {
+        NavigationStack {
+            let l = m.gastos(mes: true)
+            List {
+                Section {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Este mês").foregroundStyle(.secondary)
+                        Text(m.total(mes: true).euros).font(.system(size: 44, weight: .bold, design: .rounded)).contentTransition(.numericText())
+                        Text("Hoje: \(m.total(mes: false).euros)").foregroundStyle(.secondary)
+                    }.padding(.vertical, 6)
+                    TextField("4,50 euros café", text: $frase).submitLabel(.done).onSubmit(juntar)
+                }
+                Section { ForEach(l) { g in
+                    HStack { VStack(alignment: .leading) { Text(g.em); Text(g.data, format: .dateTime.day().month().locale(Locale(identifier: "pt_PT"))).font(.subheadline).foregroundStyle(.secondary) }; Spacer(); Text(g.valor.euros).monospacedDigit() }
+                }.onDelete { i in let ids = i.map { l[$0].id }; m.dados.gastos.removeAll { ids.contains($0.id) } } }
+            }.scrollContentBackground(.hidden).background(Cor.fundo).navigationTitle("Gastos")
+        }
+    }
+    private func juntar() {
+        if case .gasto(let v, let em) = Pedido.ler("gastei " + frase) { m.dados.gastos.append(Gasto(valor: v, em: em)); frase = "" }
+    }
+}
+
+struct Notas: View {
+    private let m = Memoria.unica
+    @State private var procura = ""
+    @State private var nova = ""
+    var body: some View {
+        NavigationStack {
+            let l = m.dados.notas.reversed().filter { procura.isEmpty || $0.texto.localizedStandardContains(procura) }
+            List {
+                Section { TextField("Nova nota", text: $nova, axis: .vertical); if !nova.isEmpty { Button("Guardar nota") { m.dados.notas.append(Nota(texto: nova)); nova = "" } } }
+                Section { ForEach(l) { n in
+                    VStack(alignment: .leading, spacing: 4) { Text(n.texto).textSelection(.enabled); Text(n.data.dito).font(.subheadline).foregroundStyle(.secondary) }
+                }.onDelete { i in let ids = i.map { l[$0].id }; m.dados.notas.removeAll { ids.contains($0.id) } } }
+            }.scrollContentBackground(.hidden).background(Cor.fundo).navigationTitle("Notas").searchable(text: $procura, prompt: "Procurar nas notas")
+        }
+    }
+}
+
+struct Definicoes: View {
+    @Environment(\.dismiss) private var fechar
+    @State private var apagar = false
+    @State private var voz = Voz.unica
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Inteligência") {
+                    if let f = Cerebro.unico.falta { Label(f, systemImage: "exclamationmark.triangle").foregroundStyle(.orange) }
+                    else { Label("Pronta, a correr neste iPhone", systemImage: "checkmark.circle").foregroundStyle(.green) }
+                }
+                Section {
+                    Picker("Voz", selection: $voz.escolhida) {
+                        Text("A melhor que houver").tag(String?.none)
+                        ForEach(Voz.vozes, id: \.identifier) { v in Text(nome(v)).tag(String?.some(v.identifier)) }
+                    }
+                    Button("Ouvir a voz") { voz.calado = false; voz.dizer("Olá. É assim que eu falo.") }
+                } header: { Text("Voz") } footer: {
+                    if !Voz.temVozBoa { Text("Só tens a voz básica, que soa a robô. Para uma mais natural: Definições, Acessibilidade, Conteúdo falado, Vozes, Português. Descarrega uma marcada como Melhorada ou Premium.") }
+                }
+                Section { Button("Apagar a conversa", role: .destructive) { apagar = true } } footer: { Text("As tarefas, os gastos e as notas ficam.") }
+            }
+            .navigationTitle("Definições").navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Fechar") { fechar() } } }
+            .confirmationDialog("Apagar a conversa toda?", isPresented: $apagar, titleVisibility: .visible) { Button("Apagar", role: .destructive) { Cerebro.unico.esquecerConversa() } }
+        }
+    }
+    private func nome(_ v: AVSpeechSynthesisVoice) -> String { "\(v.name)\(v.language == "pt-PT" ? "" : " (Brasil)")\(v.quality == .default ? ", básica" : "")" }
+}

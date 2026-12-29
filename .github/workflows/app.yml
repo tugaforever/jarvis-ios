@@ -1,0 +1,48 @@
+name: App
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  ipa:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Testar o que ele percebe
+        run: |
+          set -o pipefail
+          (swiftc Nucleo/*.swift teste/main.swift -o frases && TZ=Europe/Lisbon ./frases) 2>&1 | tee frases.log
+      - run: brew install xcodegen
+      - run: xcodegen generate
+      - name: Compilar para iPhone
+        run: |
+          xcodebuild -version
+          set -o pipefail
+          xcodebuild -project Jarvis.xcodeproj -scheme Jarvis -configuration Release -sdk iphoneos \
+            -destination 'generic/platform=iOS' -derivedDataPath d CODE_SIGNING_ALLOWED=NO build 2>&1 \
+            | tee compilar.log | grep -E 'error:|warning: .*Jarvis/|BUILD'
+          test -d d/Build/Products/Release-iphoneos/Jarvis.app
+      - name: Fazer o ficheiro .ipa
+        run: |
+          mkdir Payload
+          cp -R d/Build/Products/Release-iphoneos/Jarvis.app Payload/
+          zip -qry Jarvis.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Jarvis
+          path: Jarvis.ipa
+      - name: Deixar o resultado no ramo "pronto"
+        if: always()
+        run: |
+          mkdir -p entrega
+          for f in Jarvis.ipa frases.log; do [ -f "$f" ] && cp "$f" entrega/; done
+          [ -f compilar.log ] && grep -E 'error:|warning: |BUILD|note: ' compilar.log | sort -u | tail -150 > entrega/compilar.txt
+          echo "$GITHUB_SHA ${{ job.status }}" > entrega/estado.txt
+          cd entrega && git init -q -b pronto && git add -A
+          git -c user.name=jarvis -c user.email=jarvis@users.noreply.github.com commit -qm "Compilado de $GITHUB_SHA"
+          git -c "http.extraheader=AUTHORIZATION: basic $(printf 'x-access-token:%s' "$CHAVE" | base64)" push -qf "https://github.com/$GITHUB_REPOSITORY" pronto
+        env:
+          CHAVE: ${{ github.token }}
