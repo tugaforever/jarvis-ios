@@ -116,29 +116,45 @@ struct Balao: View {
 struct Esfera: View {
     let estado: Voz.Estado, aPensar: Bool, nivel: Float
     @Environment(\.accessibilityReduceMotion) private var quieto
+    private struct Anel { let escala: Double, cor: Color, linha: Double }
+    private let aneis = [Anel(escala: 1, cor: Cor.brasa, linha: 2.5), Anel(escala: 0.8, cor: Cor.luz, linha: 4), Anel(escala: 0.56, cor: .white, linha: 6)]
+
     var body: some View {
         TimelineView(.animation(minimumInterval: 1 / 60, paused: quieto)) { t in
-            Canvas { c, tam in
-                let s = t.date.timeIntervalSinceReferenceDate, r = min(tam.width, tam.height) * 0.36
-                let meio = CGPoint(x: tam.width / 2, y: tam.height / 2)
-                let forca: Double = estado == .aOuvir ? 0.06 + Double(nivel) * 0.3 : estado == .aFalar ? 0.12 + 0.09 * abs(sin(s * 5.3) * sin(s * 3.1)) : aPensar ? 0.09 : 0.035
-                let passo = aPensar ? 3.2 : estado == .parado ? 0.5 : 1.5
-                let halo = r * (1.3 + forca)
-                c.fill(Path(ellipseIn: CGRect(x: meio.x - halo, y: meio.y - halo, width: halo * 2, height: halo * 2)),
-                       with: .radialGradient(Gradient(colors: [Cor.brasa.opacity(estado == .parado && !aPensar ? 0.38 : 0.62), .clear]), center: meio, startRadius: 0, endRadius: halo))
-                for (i, (escala, cor, linha)) in [(1.0, Cor.brasa, 2.5), (0.8, Cor.luz, 4), (0.56, Color.white, 6)].enumerated() {
-                    var p = Path()
-                    for a in 0...180 {
-                        let g = Double(a) / 180 * 2 * .pi, k = Double(i)
-                        let q = r * escala * (1 + forca * sin(g * (3 + k) + s * passo * (i == 1 ? -1 : 1) + k) + forca * 0.5 * sin(g * 5 - s * passo * 1.4))
-                        let ponto = CGPoint(x: meio.x + q * cos(g), y: meio.y + q * sin(g))
-                        a == 0 ? p.move(to: ponto) : p.addLine(to: ponto)
-                    }
-                    p.closeSubpath()
-                    c.stroke(p, with: .color(cor), style: StrokeStyle(lineWidth: linha, lineJoin: .round))
-                }
-            }
+            Canvas { c, tam in desenhar(&c, tam, t.date.timeIntervalSinceReferenceDate) }
         }.contentShape(.circle)
+    }
+    private func forca(_ s: Double) -> Double {
+        if estado == .aOuvir { return 0.06 + Double(nivel) * 0.3 }
+        if estado == .aFalar { return 0.12 + 0.09 * abs(sin(s * 5.3) * sin(s * 3.1)) }
+        return aPensar ? 0.09 : 0.035
+    }
+    private func desenhar(_ c: inout GraphicsContext, _ tam: CGSize, _ s: Double) {
+        let r: Double = min(tam.width, tam.height) * 0.36
+        let meio = CGPoint(x: tam.width / 2, y: tam.height / 2)
+        let f = forca(s), descansa = estado == .parado && !aPensar
+        let passo: Double = aPensar ? 3.2 : (descansa ? 0.5 : 1.5)
+        let halo: Double = r * (1.3 + f)
+        let caixa = CGRect(x: meio.x - halo, y: meio.y - halo, width: halo * 2, height: halo * 2)
+        let cores = Gradient(colors: [Cor.brasa.opacity(descansa ? 0.38 : 0.62), .clear])
+        c.fill(Path(ellipseIn: caixa), with: .radialGradient(cores, center: meio, startRadius: 0, endRadius: halo))
+        for (i, anel) in aneis.enumerated() {
+            c.stroke(caminho(i, anel.escala * r, f, s * passo, meio), with: .color(anel.cor), style: StrokeStyle(lineWidth: anel.linha, lineJoin: .round))
+        }
+    }
+    private func caminho(_ i: Int, _ raio: Double, _ f: Double, _ s: Double, _ meio: CGPoint) -> Path {
+        var p = Path()
+        let k = Double(i), sentido: Double = i == 1 ? -1 : 1
+        for a in 0..<180 {
+            let g = Double(a) / 180 * 2 * Double.pi
+            let onda1 = sin(g * (3 + k) + s * sentido + k)
+            let onda2 = sin(g * 5 - s * 1.4)
+            let q = raio * (1 + f * onda1 + f * 0.5 * onda2)
+            let ponto = CGPoint(x: meio.x + q * cos(g), y: meio.y + q * sin(g))
+            if a == 0 { p.move(to: ponto) } else { p.addLine(to: ponto) }
+        }
+        p.closeSubpath()
+        return p
     }
 }
 

@@ -37,13 +37,14 @@ jobs:
           path: Jarvis.ipa
       - name: Abrir num simulador
         if: contains(github.event.head_commit.message, '[ver]')
-        timeout-minutes: 15
+        timeout-minutes: 20
         continue-on-error: true
         run: |
           mkdir -p ver
-          xcodebuild -project Jarvis.xcodeproj -scheme Jarvis -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath s CODE_SIGNING_ALLOWED=NO build 2>&1 | grep -E 'error:|BUILD'
+          xcodebuild -project Jarvis.xcodeproj -scheme Jarvis -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath s CODE_SIGNING_ALLOWED=NO build 2>&1 | grep -E 'error:|BUILD' | tee ver/simulador.txt
+          test -f s/Build/Products/Debug-iphonesimulator/Jarvis.app/Jarvis
           ID=$(xcrun simctl list devices available -j | python3 -c "import json,sys;d=json.load(sys.stdin)['devices'];print([x['udid'] for k in sorted(d) if 'iOS' in k for x in d[k] if x['name'].startswith('iPhone')][-1])")
-          xcrun simctl boot $ID; xcrun simctl bootstatus $ID -b
+          xcrun simctl boot $ID; xcrun simctl bootstatus $ID -b > /dev/null
           xcrun simctl install $ID s/Build/Products/Debug-iphonesimulator/Jarvis.app
           A=pt.tuga.jarvis
           xcrun simctl launch $ID $A; sleep 6; xcrun simctl io $ID screenshot ver/0-inicio.png
