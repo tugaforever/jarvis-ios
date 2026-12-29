@@ -15,8 +15,8 @@ final class Cerebro {
     var falta: String? {
         switch SystemLanguageModel.default.availability {
         case .available: return nil
-        case .unavailable(.appleIntelligenceNotEnabled): return "Liga a Apple Intelligence em Definições para eu poder conversar."
-        case .unavailable(.modelNotReady): return "O iPhone ainda está a descarregar a inteligência. Tenta daqui a um bocado, com Wi-Fi."
+        case .unavailable(.appleIntelligenceNotEnabled): return "Para conversarmos, ligue a Apple Intelligence nas Definições do iPhone, em Apple Intelligence & Siri."
+        case .unavailable(.modelNotReady): return "O iPhone ainda está a descarregar a inteligência. Tente daqui a um bocado, com Wi-Fi."
         case .unavailable: return "Este iPhone não deixa usar a inteligência da Apple."
         }
     }
@@ -37,27 +37,27 @@ final class Cerebro {
         switch Pedido.ler(frase) {
         case .lembrar(let texto, let data):
             let ok = await memoria.juntar(texto, quando: data)
-            return ok ? "Combinado. \(texto), \(data.dito)." : "Guardei \"\(texto)\" para \(data.dito), mas não te consigo avisar. Liga as notificações do Jarvis nas Definições."
+            return ok ? "Muito bem, senhor. \(texto), \(data.dito)." : "Guardei \"\(texto)\" para \(data.dito), mas não o consigo avisar. Ligue as notificações do Jarvis nas Definições."
         case .lembrarSemHora(let texto):
             await memoria.juntar(texto)
-            return "Pus \"\(texto)\" na lista. Se quiseres um aviso, diz-me a que horas."
+            return "Está na lista, senhor: \(texto). Se quiser um aviso, diga-me a que horas."
         case .tarefa(let texto):
             await memoria.juntar(texto)
-            return "Está na lista: \(texto)."
+            return "Está na lista, senhor: \(texto)."
         case .feita(let texto):
-            guard let t = memoria.procurar(texto) else { return "Não percebi qual das tarefas é. Podes riscá-la no separador Dia." }
+            guard let t = memoria.procurar(texto) else { return "Receio não saber a que tarefa se refere. Pode riscá-la no separador Dia." }
             memoria.marcar(t, feita: true)
-            return "Boa. Risquei \"\(t.texto)\"."
+            return "Excelente. Risquei \"\(t.texto)\"."
         case .gasto(let valor, let em):
             memoria.dados.gastos.append(Gasto(valor: valor, em: em))
-            return "Apontei \(valor.euros) em \(em.lowercased()). Este mês vais em \(memoria.total(mes: true).euros)."
+            return "\(valor.euros) em \(em.lowercased()), apontado. Este mês vai em \(memoria.total(mes: true).euros)."
         case .nota(let texto):
             memoria.dados.notas.append(Nota(texto: texto))
-            return "Guardei a nota."
+            return "Nota guardada, senhor."
         case .dia: return resumo()
         case .quantoGastei(let mes):
             let t = memoria.total(mes: mes)
-            return t == 0 ? "Ainda não apontaste gastos \(mes ? "este mês" : "hoje")." : "\(mes ? "Este mês" : "Hoje") gastaste \(t.euros)."
+            return t == 0 ? "Ainda não apontou gastos \(mes ? "este mês" : "hoje"), senhor." : "\(mes ? "Este mês" : "Hoje") gastou \(t.euros), senhor."
         case .conversa(let texto): return await conversar(texto)
         }
     }
@@ -65,9 +65,9 @@ final class Cerebro {
     func resumo() -> String {
         let fim = Calendar.current.date(byAdding: .day, value: 1, to: Calendar.current.startOfDay(for: Date()))!
         let hoje = memoria.porFazer.filter { ($0.quando ?? .distantFuture) < fim }, soltas = memoria.porFazer.filter { $0.quando == nil }
-        if hoje.isEmpty && soltas.isEmpty { return "Não tens nada marcado para hoje, nem tarefas na lista." }
+        if hoje.isEmpty && soltas.isEmpty { return "Tem o dia livre, senhor. Nada marcado e nada na lista." }
         var p: [String] = []
-        if !hoje.isEmpty { p.append("Hoje tens: " + hoje.map { "\($0.texto), \($0.quando! < Date() ? "que já passou da hora" : $0.quando!.dito.replacingOccurrences(of: "hoje ", with: ""))" }.joined(separator: "; ") + ".") }
+        if !hoje.isEmpty { p.append("Para hoje, senhor: " + hoje.map { "\($0.texto), \($0.quando! < Date() ? "que já passou da hora" : $0.quando!.dito.replacingOccurrences(of: "hoje ", with: ""))" }.joined(separator: "; ") + ".") }
         if !soltas.isEmpty { p.append("Na lista, sem hora: " + soltas.prefix(5).map(\.texto).joined(separator: ", ") + (soltas.count > 5 ? " e mais \(soltas.count - 5)" : "") + ".") }
         return p.joined(separator: " ")
     }
@@ -77,7 +77,8 @@ final class Cerebro {
     private func novaSessao() -> LanguageModelSession {
         LanguageModelSession(tools: [VerTarefas(), VerNotas(), VerGastos()], instructions: """
         És o Jarvis, o assistente pessoal do utilizador, dentro do iPhone dele.
-        Responde sempre em português de Portugal e trata-o por tu.
+        És calmo, educado e muito competente, como um mordomo discreto, com um humor seco de vez em quando. És um homem.
+        Responde sempre em português de Portugal. Trata-o por "senhor", na terceira pessoa, sem repetir "senhor" em todas as frases.
         As respostas são lidas em voz alta: usa uma a três frases curtas, sem listas, sem símbolos e sem emojis.
         Quando a pergunta é sobre as tarefas, notas ou gastos dele, usa as ferramentas. Nunca inventes o que está guardado.
         Não tens internet. Se não souberes, ou se a resposta depender de notícias, preços ou do tempo que faz, diz isso com simplicidade.
@@ -97,12 +98,12 @@ final class Cerebro {
                 case .exceededContextWindowSize where tentativa == 0:
                     sessao = nil   // a conversa ficou grande demais: começa outra e repete
                 case .guardrailViolation: sessao = nil; return "A Apple não me deixa responder a isso."
-                case .unsupportedLanguageOrLocale: return "A inteligência da Apple ainda não funciona em português neste iPhone. Vê se há uma atualização do iOS."
-                default: sessao = nil; return "Não consegui pensar numa resposta. Tenta outra vez."
+                case .unsupportedLanguageOrLocale: return "A inteligência da Apple ainda não funciona em português neste iPhone. Veja se há uma atualização do iOS."
+                default: sessao = nil; return "Peço desculpa, não me ocorreu uma resposta. Pode repetir?"
                 }
-            } catch { sessao = nil; return "Não consegui pensar numa resposta. Tenta outra vez." }
+            } catch { sessao = nil; return "Peço desculpa, não me ocorreu uma resposta. Pode repetir?" }
         }
-        return "A conversa ficou comprida demais. Repete a última pergunta."
+        return "A conversa ficou comprida demais. Pode repetir a última pergunta?"
     }
 }
 

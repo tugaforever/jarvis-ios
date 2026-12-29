@@ -106,9 +106,13 @@ final class Voz: NSObject, AVSpeechSynthesizerDelegate {
     /// As vozes portuguesas instaladas, da melhor para a pior.
     static var vozes: [AVSpeechSynthesisVoice] {
         AVSpeechSynthesisVoice.speechVoices().filter { $0.language.hasPrefix("pt") }
-            .sorted { ($0.quality.rawValue, $0.language == "pt-PT" ? 1 : 0) > ($1.quality.rawValue, $1.language == "pt-PT" ? 1 : 0) }
+            .sorted { pontos($0) > pontos($1) }
     }
-    static var temVozBoa: Bool { vozes.contains { $0.quality != .default } }
+    /// Primeiro as naturais, depois as masculinas, depois as de Portugal.
+    private static func pontos(_ v: AVSpeechSynthesisVoice) -> Int {
+        (v.quality == .default ? 0 : 100) + (v.gender == .male ? 50 : 0) + (v.language == "pt-PT" ? 20 : 0) + v.quality.rawValue
+    }
+    static var temVozBoa: Bool { vozes.contains { $0.quality != .default && $0.gender == .male } }
 
     func dizer(_ texto: String) {
         guard !calado, !texto.isEmpty else { return }
@@ -117,6 +121,9 @@ final class Voz: NSObject, AVSpeechSynthesizerDelegate {
         try? s.setActive(true)
         let u = AVSpeechUtterance(string: texto)
         u.voice = escolhida.flatMap { AVSpeechSynthesisVoice(identifier: $0) } ?? Self.vozes.first
+        // um pouco mais grave e pausado: calmo, sem pressa
+        u.pitchMultiplier = 0.9
+        u.rate = AVSpeechUtteranceDefaultSpeechRate * 0.97
         estado = .aFalar
         boca.speak(u)
     }

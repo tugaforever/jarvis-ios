@@ -77,10 +77,10 @@ struct Conversa: View {
 
     private var legenda: String {
         if let e = voz.erro { return e }
-        if voz.estado == .aOuvir { return voz.ouvido.isEmpty ? "Diz." : voz.ouvido }
+        if voz.estado == .aOuvir { return voz.ouvido.isEmpty ? "Estou a ouvir, senhor" : voz.ouvido }
         if cerebro.aPensar { return "A pensar" }
-        if memoria.dados.falas.isEmpty { return "Toca e diz: \"lembra-me às seis de ligar à Ana\"" }
-        return voz.estado == .aFalar ? "Toca para me calar" : "Toca para falar"
+        if memoria.dados.falas.isEmpty { return "Toque e diga: \"lembra-me às seis de ligar à Ana\"" }
+        return voz.estado == .aFalar ? "Toque para me calar" : "Toque para falar"
     }
     private func chamado() { if Chamada.unica.ouvir { Chamada.unica.ouvir = false; if voz.estado != .aOuvir { Task { await voz.ouvir(perguntar) } } } }
     private func tocar() {
@@ -239,9 +239,9 @@ struct Definicoes: View {
                         Text("A melhor que houver").tag(String?.none)
                         ForEach(Voz.vozes, id: \.identifier) { v in Text(nome(v)).tag(String?.some(v.identifier)) }
                     }
-                    Button("Ouvir a voz") { voz.calado = false; voz.dizer("Olá. É assim que eu falo.") }
+                    Button("Ouvir a voz") { voz.calado = false; voz.dizer("Às suas ordens, senhor. Está tudo a funcionar.") }
                 } header: { Text("Voz") } footer: {
-                    if !Voz.temVozBoa { Text("Só tens a voz básica, que soa a robô. Para uma mais natural: Definições, Acessibilidade, Conteúdo falado, Vozes, Português. Descarrega uma marcada como Melhorada ou Premium.") }
+                    if !Voz.temVozBoa { Text("Falta a voz masculina natural. No iPhone, abra Settings, Accessibility, Read & Speak, Voices, Portuguese (Portugal), Joaquim, e descarregue a Enhanced ou a Premium.") }
                 }
                 Section { Button("Apagar a conversa", role: .destructive) { apagar = true } } footer: { Text("As tarefas, os gastos e as notas ficam.") }
             }
